@@ -1,0 +1,58 @@
+# TrustVault — Engineering Log & AI Interactions (`PROMPTS.md`)
+
+This file accurately documents the prompts, architectural decisions, bugs and security gaps discovered during development and testing, and verified corrections made while building TrustVault.
+
+---
+
+## 1. Prompt Timeline & Scope
+
+1. **Initial Build**: Full-stack **TrustVault — Secure Document Sharing System** meeting guarantees **G1–G5** (React + Vite + Tailwind + Express + PostgreSQL + private document storage + bcrypt + HttpOnly server-side sessions + tamper-evident SHA-256 audit ledger + Jest/Supertest suite).
+2. **Private Storage & Local Setup**: Replaced local ephemeral disk fallback with durable private PostgreSQL binary storage (`document_blobs` `bytea` table with optional AES-256-GCM encryption via `VAULT_ENCRYPTION_KEY`) when external `S3_*` credentials are not configured, and documented optional vs. required environment variables.
+3. **Recipient Viewing & Chrome Blocking Fix**: Diagnosed Chrome blocking PDF previews inside embedded preview frames (`<iframe src="blob:...">` and `Cross-Origin-Resource-Policy: same-origin`). Built a canvas-based in-app PDF viewer (`PdfCanvasViewer.tsx` using `pdfjs-dist` with local Vite worker) plus safe `.docx`/`.txt`/`.doc` inline previews, disabled `crossOriginResourcePolicy` in Helmet, and added live revocation checks while a document is open.
+4. **Ownership & Complete Workflow Verification**: Verified single-source ownership (no duplicate document copies on share, owner retains visibility before/after share and after revoke) and added end-to-end 10-scenario workflow tests (`tests/workflow.test.ts`), `Referer` CSRF fallback, and admin-only restriction on `/api/auth/users/lookup`.
+5. **Production Security Hardening**: Added server-side IP-based and account-based rate limiting (`HTTP 429`) for login, registration, and admin bootstrap; locked initial admin setup behind a mandatory strong `ADMIN_SETUP_SECRET` (16+ chars, timing-safe SHA-256 comparison, strictly one-time only); added strict OLE2 binary header validation for legacy `.doc` uploads; and verified all 37 automated tests, TypeScript lint, and production build.
+
+---
+
+## 2. Key Architectural Decisions & Platform Adjustments
+
+1. **Drizzle ORM on Cloud SQL PostgreSQL**:
+   - The initial brief listed Prisma ORM; in the AI Studio Cloud SQL environment, Cloud SQL provisioning and schema push standardize on **Drizzle ORM** with PostgreSQL (`pg` Pool Object Method). All six relational tables (`users`, `sessions`, `documents`, `document_blobs`, `permissions`, `audit_logs`), foreign keys (`ON DELETE RESTRICT` on audit history), unique indexes, and PostgreSQL immutability triggers were implemented directly in PostgreSQL.
+2. **Dual Storage Backends Without Public URLs**:
+   - Supports private S3-compatible buckets (`@aws-sdk/client-s3`) when `S3_*` env vars are configured, and durable private PostgreSQL binary storage (`document_blobs` with optional AES-256-GCM via `VAULT_ENCRYPTION_KEY`) otherwise. Zero public URLs or presigned bypass links are ever generated.
+3. **In-App Secure Document Viewer (`<canvas>` + Safe Text)**:
+   - Streams authenticated bytes via `GET /api/documents/:id/view` (`ArrayBuffer`, `Cache-Control: no-store`, `Accept-Ranges: none`) and renders PDFs onto `<canvas>` using `pdfjs-dist` so Chrome never blocks nested frames and native browser PDF download controls are not exposed to `VIEW`-only recipients.
+
+---
+
+## 3. Issues Encountered & Verified Corrections
+
+1. **Deterministic Hash Verification Across PostgreSQL `jsonb` & Timestamps**:
+   - *Fix*: Added recursive `canonicalJson()` key sorting in `src/server/utils/crypto.ts` and persisted canonical ISO-8601 `timestamp_iso` strings alongside `created_at`.
+2. **Concurrent Hash-Chain Fork Prevention**:
+   - *Fix*: Serialized `appendAuditLog()` with `SELECT pg_advisory_xact_lock(74829103)` inside `db.transaction`.
+3. **Jest ESM Interop with `firebase-admin` / `jose` & JSON Imports**:
+   - *Fix*: Configured `jest.config.cjs` + `jest-esbuild-transformer.cjs` to transform `^.+\\.(ts|tsx|js|mjs)$` to CJS (excluding `.json`) with `transformIgnorePatterns: ['/node_modules/(?!(jose)/)']`.
+4. **Chrome Blocking Embedded Document Previews**:
+   - *Issue*: Native `<iframe src="blob:...">` PDF previews and Helmet's default `Cross-Origin-Resource-Policy: same-origin` header caused Chrome to block previews inside embedded frames.
+   - *Fix*: Replaced iframe PDF preview with canvas-based `PdfCanvasViewer.tsx`, disabled `crossOriginResourcePolicy` in Helmet, added live server re-checks (`GET /api/documents/:id`) to purge in-memory content immediately on revocation, and rejected `HEAD` requests on `/view` & `/download` (`405`) so audit counts stay strictly `1:1`.
+5. **Removed Removed Option in `pdfjs-dist` v6**:
+   - *Issue*: Passing `isEvalSupported: false` failed `tsc --noEmit` (`TS2353`) because `pdfjs-dist` v6 removed `eval()` support and dropped that parameter.
+   - *Fix*: Removed `isEvalSupported` and verified `tsc --noEmit` passes with zero errors.
+6. **Production Hardening Gaps Identified & Closed**:
+   - *User Enumeration*: Restricted unused `GET /api/auth/users/lookup` to `requireAdmin`.
+   - *Rate Limiting*: Built `src/server/middleware/rateLimit.ts` enforcing IP-based and account-based limits with HTTP `429` + `Retry-After` on `/api/auth/login`, `/api/auth/register`, and `/api/admin/bootstrap`.
+   - *Initial Admin Bootstrap*: Removed secret-less first-user claim; enforced a minimum 16-character `ADMIN_SETUP_SECRET` verified via SHA-256 + `crypto.timingSafeEqual`, permanently locking bootstrap after the first admin exists (even if the valid secret is replayed).
+   - *Legacy `.doc` Validation*: Added strict OLE2 Compound File Binary Format header validation (`>= 512` bytes, `D0 CF 11 E0 A1 B1 1A E1`, major version `3`/`4`, byte order `FE FF`) plus Mach-O and `#!` rejection.
+
+---
+
+## 4. Verification Summary
+
+- **PostgreSQL Triggers**: Active `BEFORE UPDATE OR DELETE` and `BEFORE TRUNCATE` triggers on `public.audit_logs`.
+- **Automated Tests (`npm test -- --verbose`)**: **3 test suites passed, 37/37 tests passed, 0 failed**:
+  - `tests/hardening.test.ts`: 8/8 passed (valid login, IP & account login/registration `429` limits, unauthorized admin claims, one-time `ADMIN_SETUP_SECRET` setup, valid OLE2 `.doc` and 9 invalid/spoofed `.doc` rejections)
+  - `tests/workflow.test.ts`: 9/9 passed (complete 10-scenario sharing, revocation, admin governance, and exact 1:1 audit lifecycle)
+  - `tests/security.test.ts`: 20/20 passed (Auth/Validation, G1–G5, PostgreSQL immutability triggers, SHA-256 tamper detection, PDF inline viewing, single-source ownership)
+- **TypeScript Lint (`npm run lint`)**: Passed (`tsc --noEmit`, 0 errors).
+- **Production Build (`npm run build`)**: Passed cleanly.

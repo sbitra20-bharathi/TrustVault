@@ -1,0 +1,6 @@
+{
+  "name": "TrustVault",
+  "description": "Secure Document Sharing System with server-side authorization, immediate revocation, private object storage, and SHA-256 tamper-evident audit logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
