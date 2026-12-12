@@ -47,12 +47,17 @@ This file accurately documents the prompts, architectural decisions, bugs and se
 
 ---
 
-## 4. Verification Summary
+### 4. Verification Summary
 
-- **PostgreSQL Triggers**: Active `BEFORE UPDATE OR DELETE` and `BEFORE TRUNCATE` triggers on `public.audit_logs`.
-- **Automated Tests (`npm test -- --verbose`)**: **3 test suites passed, 37/37 tests passed, 0 failed**:
-  - `tests/hardening.test.ts`: 8/8 passed (valid login, IP & account login/registration `429` limits, unauthorized admin claims, one-time `ADMIN_SETUP_SECRET` setup, valid OLE2 `.doc` and 9 invalid/spoofed `.doc` rejections)
-  - `tests/workflow.test.ts`: 9/9 passed (complete 10-scenario sharing, revocation, admin governance, and exact 1:1 audit lifecycle)
-  - `tests/security.test.ts`: 20/20 passed (Auth/Validation, G1–G5, PostgreSQL immutability triggers, SHA-256 tamper detection, PDF inline viewing, single-source ownership)
-- **TypeScript Lint (`npm run lint`)**: Passed (`tsc --noEmit`, 0 errors).
-- **Production Build (`npm run build`)**: Passed cleanly.
+The latest automated test run was executed using:
+
+`npm test -- --verbose`
+
+**Results:**
+- Test Suites: 9 passed, 9 total
+- Tests: 71 passed, 71 total
+- Failed Tests: 0
+- Snapshots: 0
+- Execution Time: 27.635 seconds
+
+All automated test suites passed successfully, covering authentication, authorization, document sharing, permission enforcement, access revocation, password recovery, and audit-log integrity.
