@@ -1,5 +1,9 @@
 # TrustVault — Secure Document Sharing System
 
+## Live Demo
+
+[Open TrustVault](https://trustvault-xqr2.onrender.com)
+
 TrustVault is a full-stack secure document sharing platform built with **server-side authorization**, **immediate access revocation**, **private object storage**, **PostgreSQL relational persistence**, and **tamper-evident SHA-256 hash-chained audit logging**.
 
 ## Core Security Guarantees (G1–G5)
