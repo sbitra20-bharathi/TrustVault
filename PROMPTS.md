@@ -47,7 +47,32 @@ This file accurately documents the prompts, architectural decisions, bugs and se
 
 ---
 
-### 4. Verification Summary
+## 4. AI Suggestions, Limitations & Human Corrections
+
+During development, AI-assisted suggestions were reviewed and tested instead of being accepted without verification. Some initial approaches required correction after practical testing.
+
+1. **PDF Preview Approach**
+   - *Initial approach:* An embedded iframe using a blob URL was used for PDF previews.
+   - *Problem identified:* Chrome blocked the preview because of browser security restrictions and response headers.
+   - *Correction:* Replaced the iframe approach with an authenticated, canvas-based PDF viewer using `pdfjs-dist`. The solution was verified through document-viewing and access-revocation tests.
+
+2. **ORM and Database Setup**
+   - *Initial assumption:* Prisma ORM was considered in the initial project brief.
+   - *Problem identified:* The available Cloud SQL environment used a Drizzle-based setup.
+   - *Correction:* Adapted the database implementation to Drizzle ORM and verified the schema, relationships, migrations, and PostgreSQL constraints.
+
+3. **PDF.js Version Compatibility**
+   - *Initial approach:* The `isEvalSupported` option was included in the PDF.js configuration.
+   - *Problem identified:* TypeScript compilation reported an error because this option was removed in the installed `pdfjs-dist` v6 version.
+   - *Correction:* Removed the unsupported option and verified the project using `tsc --noEmit`.
+
+4. **Document Access and Revocation**
+   - *Initial verification gap:* A previously opened document could remain visible in an already-open browser viewer after access was revoked.
+   - *Correction:* Added server-side access rechecks and immediate viewer-content cleanup on revocation. Verified that subsequent requests using previously known document IDs and URLs were denied.
+
+**Human Verification:** AI-assisted development was treated as a support process, not as proof of correctness. Implementation decisions were checked against actual browser behaviour, TypeScript compilation, database constraints, and automated security tests. Final corrections were retained only after verification.
+
+### 5. Verification Summary
 
 The latest automated test run was executed using:
 
