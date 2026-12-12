@@ -72,6 +72,8 @@ During development, AI-assisted suggestions were reviewed and tested instead of 
 
 **Human Verification:** AI-assisted development was treated as a support process, not as proof of correctness. Implementation decisions were checked against actual browser behaviour, TypeScript compilation, database constraints, and automated security tests. Final corrections were retained only after verification.
 
+---
+
 ### 5. Verification Summary
 
 The latest automated test run was executed using:
